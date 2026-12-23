@@ -1,10 +1,12 @@
-import itertools
 import copy
+import itertools
+
 import numpy as np
 import pytest
-from app.data import day, generate, ingest, profile, DAYS
+
+from app.data import DAYS, day, generate, ingest, profile
 from app.forecast import features, forecast, observed, paths, score
-from app.inventory import allocate, plan, validate, replay, simulate, roundup
+from app.inventory import allocate, plan, replay, roundup, simulate, validate
 from app.report import DEFAULT
 
 
@@ -26,15 +28,15 @@ def test_source():
 
 
 def test_targets():
-    a = dict(
-        start=1,
-        rows=[
+    a = {
+        "start": 1,
+        "rows": [
             [1, 0, 1, 0, None, False, "open"],
             [2, 5, 2, 0, None, False, "censored"],
             [3, 9, 4, 0, None, False, "open"],
             [4, 1, 4, 0, None, False, "unknown"],
         ],
-    )
+    }
     assert observed(a, 3, "sales") == {1: 0, 2: 5}
     assert observed(a, 3, "proxy") == {1: 0}
     assert profile(a, 5)["missing"] == 1 and profile(a, 5)["zeros"] == 1
@@ -86,31 +88,31 @@ def test_joint_paths():
 
 def fixture():
     t = day("2026-07-01")
-    a = dict(
-        id="A/L",
-        snapshot="2026-07-01T08:00:00+05:30",
-        terms="2026-06-25T00:00:00+05:30",
-        free=70,
-        lead=1,
-        pack=6,
-        moq=12,
-        cost=5000,
-        volume=1000,
-        cap=100,
-        days=DAYS,
-        life=0,
-        po=[["2026-06-28T00:00:00+05:30", t + 1, 20]],
-        supplier="V",
-        maxUnits=100,
-        eligible=True,
-    )
-    f = dict(point=[50, 80, 0, 0, 0, 0, 0], errors=[0] * 28)
-    return dict(hash="h", series=[a]), dict(
-        source="h",
-        end=t - 1,
-        horizon=7,
-        series=[dict(id=a["id"], selected=f, baseline=f, mean28=10)],
-    )
+    a = {
+        "id": "A/L",
+        "snapshot": "2026-07-01T08:00:00+05:30",
+        "terms": "2026-06-25T00:00:00+05:30",
+        "free": 70,
+        "lead": 1,
+        "pack": 6,
+        "moq": 12,
+        "cost": 5000,
+        "volume": 1000,
+        "cap": 100,
+        "days": DAYS,
+        "life": 0,
+        "po": [["2026-06-28T00:00:00+05:30", t + 1, 20]],
+        "supplier": "V",
+        "maxUnits": 100,
+        "eligible": True,
+    }
+    f = {"point": [50, 80, 0, 0, 0, 0, 0], "errors": [0] * 28}
+    return {"hash": "h", "series": [a]}, {
+        "source": "h",
+        "end": t - 1,
+        "horizon": 7,
+        "series": [{"id": a["id"], "selected": f, "baseline": f, "mean28": 10}],
+    }
 
 
 def test_example():
@@ -173,7 +175,7 @@ def test_flow():
 def test_simulation():
     d, r = fixture()
     p = plan(d, r, DEFAULT)
-    args = (r, p, "A/L", dict(seed=15, delay=2, factor=1.2))
+    args = (r, p, "A/L", {"seed": 15, "delay": 2, "factor": 1.2})
     s = simulate(*args)
     assert simulate(*args) == s
     traces = [v["trace"] for v in s["policies"]]

@@ -1,7 +1,9 @@
 import time
-import numpy as np
+
 import lightgbm as lgb
-from .data import iso, require, profile, digest
+import numpy as np
+
+from .data import digest, iso, profile, require
 
 
 def observed(a, t, target):
@@ -32,12 +34,12 @@ def features(y, t, H):
         sum(v == 0 for v in past[-28:]),
         *[y.get(t - j, np.nan) for j in (0, 6, 13, 27, 55)],
     ]
-    return dict(
-        Seasonal=season,
-        Last=np.full(H, past[-1]),
-        Mean7=np.full(H, w),
-        Mean28=np.full(H, m),
-    ), [[*common, h + 1, (t + h) % 7, s] for h, s in enumerate(season)]
+    return {
+        "Seasonal": season,
+        "Last": np.full(H, past[-1]),
+        "Mean7": np.full(H, w),
+        "Mean28": np.full(H, m),
+    }, [[*common, h + 1, (t + h) % 7, s] for h, s in enumerate(season)]
 
 
 def candidates(series, t, H, target, explain=False):
@@ -73,16 +75,16 @@ def candidates(series, t, H, target, explain=False):
             ("Q90", "quantile", 0.9),
         ]:
             model = lgb.train(
-                dict(
-                    objective=obj,
-                    alpha=q,
-                    num_leaves=15,
-                    learning_rate=0.12,
-                    num_threads=2,
-                    seed=42,
-                    verbosity=-1,
-                    force_col_wise=True,
-                ),
+                {
+                    "objective": obj,
+                    "alpha": q,
+                    "num_leaves": 15,
+                    "learning_rate": 0.12,
+                    "num_threads": 2,
+                    "seed": 42,
+                    "verbosity": -1,
+                    "force_col_wise": True,
+                },
                 ds,
                 num_boost_round=36,
             )
@@ -121,16 +123,16 @@ def candidates(series, t, H, target, explain=False):
 def score(y, p, scale=0):
     diff = p - y
     den = y.sum()
-    return dict(
-        n=len(y),
-        abs=float(abs(diff).sum()),
-        actual=float(den),
-        signed=float(diff.sum()),
-        mae=float(abs(diff).mean()),
-        wape=float(abs(diff).sum() / den) if den else None,
-        bias=float(diff.sum() / den) if den else None,
-        mase=float(abs(diff).mean() / scale) if scale else None,
-    )
+    return {
+        "n": len(y),
+        "abs": float(abs(diff).sum()),
+        "actual": float(den),
+        "signed": float(diff.sum()),
+        "mae": float(abs(diff).mean()),
+        "wape": float(abs(diff).sum() / den) if den else None,
+        "bias": float(diff.sum() / den) if den else None,
+        "mase": float(abs(diff).mean() / scale) if scale else None,
+    }
 
 
 def aggregate(records):
@@ -139,12 +141,12 @@ def aggregate(records):
     n = sum(r["n"] for r in records)
     den = sum(r["actual"] for r in records)
     err = sum(r["abs"] for r in records)
-    out = dict(
-        n=n,
-        mae=err / n,
-        wape=err / den if den else None,
-        bias=sum(r["signed"] for r in records) / den if den else None,
-    )
+    out = {
+        "n": n,
+        "mae": err / n,
+        "wape": err / den if den else None,
+        "bias": sum(r["signed"] for r in records) / den if den else None,
+    }
     for key in [
         "mase",
         "coverage",
@@ -235,7 +237,7 @@ def forecast(data, end, H=28, target="sales"):
         pred, scales = candidates(series, t, H, target, explain=index == 0)
         if not index:
             break
-        folds.append(dict(origin=iso(t), role=role, eligible=len(pred)))
+        folds.append({"origin": iso(t), "role": role, "eligible": len(pred)})
         for k, models in pred.items():
             labels = (
                 observed(byid[k], end - 3 * H, target) if role == "dev" else actual[k]
@@ -296,16 +298,16 @@ def forecast(data, end, H=28, target="sales"):
         k = a["id"]
         models = pred.get(k, {})
         m = choice if choice in models else "Seasonal"
-        item = dict(
-            id=k,
-            health=profile(a, end),
-            history=[
+        item = {
+            "id": k,
+            "health": profile(a, end),
+            "history": [
                 [iso(r[0]), r[1], r[-1]]
                 for r in a["rows"]
                 if end - 55 <= r[0] <= end and r[2] <= end
             ],
-            model=m if models else "Abstain",
-        )
+            "model": m if models else "Abstain",
+        }
         if models:
             item["contributions"] = models.get(m + "Explanation")
             item["mean28"] = float(models["Mean28"][0])
@@ -313,13 +315,13 @@ def forecast(data, end, H=28, target="sales"):
                 p = models[method]
                 err = errors.get((k, method), [])
                 samples = paths(p, err)
-                item[key] = dict(
-                    point=p.tolist(),
-                    errors=[float(e) if np.isfinite(e) else None for e in err],
-                    bands=np.quantile(samples, [0.1, 0.5, 0.9], axis=0).tolist()
+                item[key] = {
+                    "point": p.tolist(),
+                    "errors": [float(e) if np.isfinite(e) else None for e in err],
+                    "bands": np.quantile(samples, [0.1, 0.5, 0.9], axis=0).tolist()
                     if samples is not None
                     else None,
-                )
+                }
             if "Median" in models:
                 item["directQuantiles"] = np.sort(
                     [models[x] for x in ["Q10", "Median", "Q90"]], axis=0
@@ -332,27 +334,27 @@ def forecast(data, end, H=28, target="sales"):
                 ]
             )
         out.append(item)
-    return dict(
-        origin=iso(end),
-        end=end,
-        horizon=H,
-        target=target,
-        source=data["hash"],
-        slices=[
+    return {
+        "origin": iso(end),
+        "end": end,
+        "horizon": H,
+        "target": target,
+        "source": data["hash"],
+        "slices": [
             dict(model=m, level=lvl, value=v, **aggregate(rows))
             for (m, lvl, v), rows in slices.items()
         ],
-        direct=aggregate(quantile_scores),
-        series=out,
-        folds=folds,
-        splitHash=digest(folds),
-        choice=choice,
-        dev=board("dev"),
-        test=board("test"),
-        seconds=round(time.perf_counter() - start, 3),
-        version="weekly-v1 / LightGBM " + lgb.__version__,
-        seed=42,
-    )
+        "direct": aggregate(quantile_scores),
+        "series": out,
+        "folds": folds,
+        "splitHash": digest(folds),
+        "choice": choice,
+        "dev": board("dev"),
+        "test": board("test"),
+        "seconds": round(time.perf_counter() - start, 3),
+        "version": "weekly-v1 / LightGBM " + lgb.__version__,
+        "seed": 42,
+    }
 
 
 def sample(line, key="selected", seed=42):

@@ -1,8 +1,10 @@
 import time
+
 from fastapi.testclient import TestClient
-from app.main import app, safe
+
 from app import store
 from app.data import generate
+from app.main import app, safe
 
 
 def test_isolation_and_lifecycle(tmp_path, monkeypatch):
@@ -11,14 +13,14 @@ def test_isolation_and_lifecycle(tmp_path, monkeypatch):
     h = {"x-demandos": "local"}
     with TestClient(app, headers=h) as client:
         other = TestClient(app, headers=h)
-        body = dict(
-            files=generate(1, vertical="stationery")[0],
-            provider="fixture",
-            name="Stationery",
-            currency="INR",
-            zone="Asia/Kolkata",
-            synthetic=True,
-        )
+        body = {
+            "files": generate(1, vertical="stationery")[0],
+            "provider": "fixture",
+            "name": "Stationery",
+            "currency": "INR",
+            "zone": "Asia/Kolkata",
+            "synthetic": True,
+        }
 
         def post(path, b):
             return client.post(base + path, json=b)
@@ -29,8 +31,8 @@ def test_isolation_and_lifecycle(tmp_path, monkeypatch):
         assert post("imports/confirm", dict(body, name="different")).status_code == 422
         dataset = post("imports/confirm", body).json()["dataset"]
         assert post("imports/confirm", body).json()["dataset"] == dataset
-        assert other.post(base + "runs", json=dict(dataset=dataset)).status_code == 404
-        request = dict(dataset=dataset, horizon=14)
+        assert other.post(base + "runs", json={"dataset": dataset}).status_code == 404
+        request = {"dataset": dataset, "horizon": 14}
         uid = post("runs", request).json()["id"]
         assert post("runs", request).json()["id"] == uid
         path = "runs/" + uid
@@ -43,7 +45,15 @@ def test_isolation_and_lifecycle(tmp_path, monkeypatch):
         assert obj["state"] == "ready"
         assert client.get(base + path + "/export").status_code == 422
         q = [a["qty"] for a in obj["plan"]["lines"]]
-        review = dict(quantities=q, reason="=unsafe")
+        review = {"quantities": q, "reason": "=unsafe"}
+        preview_path = path + "/review/preview"
+        checked = post(preview_path, {"quantities": q}).json()
+        assert checked["changes"] == 0 and checked["used"] == obj["plan"]["used"]
+        assert post(preview_path, {"quantities": [1] * len(q)}).status_code == 422
+        assert (
+            other.post(base + preview_path, json={"quantities": q}).status_code == 404
+        )
+        assert client.get(base + path + "/export").status_code == 422
         assert post(path + "/review", review).status_code == 200
         assert post(path + "/review", review).status_code == 409
         assert "'=unsafe" in client.get(base + path + "/export").text
@@ -63,7 +73,7 @@ def test_isolation_and_lifecycle(tmp_path, monkeypatch):
 def test_recovery(tmp_path, monkeypatch):
     monkeypatch.setattr(store, "ROOT", tmp_path)
     store.init()
-    store.queue("local", dict(test=True))
+    store.queue("local", {"test": True})
     with store.connection() as db:
         db.execute("update jobs set state='running'")
     store.init()

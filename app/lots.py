@@ -31,13 +31,13 @@ def fefo(demand, lots, disposal_minor=0):
         received = sum(q for _, q in receipts)
         require(opening + received - waste - requested + remaining == closing)
         log.append(
-            dict(
-                received=received,
-                waste=waste,
-                filled=requested - remaining,
-                lost=remaining,
-                closing=closing,
-                disposal=waste * disposal_minor,
-            )
+            {
+                "received": received,
+                "waste": waste,
+                "filled": requested - remaining,
+                "lost": remaining,
+                "closing": closing,
+                "disposal": waste * disposal_minor,
+            }
         )
     return log

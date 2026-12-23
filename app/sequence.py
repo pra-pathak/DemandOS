@@ -7,10 +7,12 @@ os.environ["OMP_NUM_THREADS"] = "1"
 import json
 import time
 from pathlib import Path
+
 import numpy as np
 from scipy.special import expit
+
 from .data import generate, ingest, iso
-from .forecast import observed, score, aggregate
+from .forecast import aggregate, observed, score
 
 H = 28
 WIDTH = 12
@@ -143,22 +145,24 @@ def evaluate(data, lookback, indices):
             )
         )
         records.append(metric)
-    return dict(
-        folds=folds, metrics=aggregate(records), parameters=sum(p.size for p in params)
-    )
+    return {
+        "folds": folds,
+        "metrics": aggregate(records),
+        "parameters": sum(p.size for p in params),
+    }
 
 
 def main():
     data = ingest(generate()[0])
     dev = {length: evaluate(data, length, range(7, 3, -1)) for length in (28, 56)}
     choice = min(dev, key=lambda length: dev[length]["metrics"]["mae"])
-    result = dict(
-        source=data["hash"],
-        seed=42,
-        development=dev,
-        lookback=choice,
-        test=evaluate(data, choice, [3, 2, 1]),
-    )
+    result = {
+        "source": data["hash"],
+        "seed": 42,
+        "development": dev,
+        "lookback": choice,
+        "test": evaluate(data, choice, [3, 2, 1]),
+    }
     Path("docs/sequence.json").write_text(json.dumps(result, indent=2))
     print(choice, result["test"]["metrics"])
 

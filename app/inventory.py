@@ -1,9 +1,11 @@
-from datetime import date, datetime
 import math
+from datetime import date, datetime
+
 import numpy as np
-from scipy.optimize import milp, Bounds, LinearConstraint
+from scipy.optimize import Bounds, LinearConstraint, milp
 from scipy.sparse import csc_matrix
-from .data import DAYS, require, iso
+
+from .data import DAYS, iso, require
 from .forecast import sample
 
 
@@ -30,7 +32,7 @@ def validate(lines, quantities, cfg):
     require(len(lines) == len(quantities))
     cash = space = 0
     caps = {}
-    for a, q in zip(lines, quantities):
+    for index, (a, q) in enumerate(zip(lines, quantities), 1):
         require(
             type(q) is int
             and q >= 0
@@ -44,22 +46,30 @@ def validate(lines, quantities, cfg):
                     and q <= a["maxUnits"]
                 )
             ),
-            "Invalid pack, minimum, eligibility or maximum",
+            f"Invalid pack, minimum, eligibility or maximum on line {index} ({a.get('id', index)})",
         )
         if q:
             cash += q * a["cost"]
             space += q * a["volume"]
             s = a["supplier"]
             caps[s] = caps.get(s, 0) + q
-            require(caps[s] <= a["cap"], "Supplier capacity exceeded")
+            require(
+                caps[s] <= a["cap"],
+                f"Supplier capacity exceeded for {s} (limit {a['cap']} units)",
+            )
     require(
-        cash <= cfg["budget"] and space <= cfg["space"], "Budget or intake exceeded"
+        cash <= cfg["budget"],
+        f"Purchase budget exceeded by {(cash - cfg['budget']) / 100:.2f}",
     )
-    return dict(cash=cash, space=space, suppliers=caps)
+    require(
+        space <= cfg["space"],
+        f"Intake exceeded by {(space - cfg['space']) / 1000:.3f} volume units",
+    )
+    return {"cash": cash, "space": space, "suppliers": caps}
 
 
 def allocate(lines, options, cfg):
-    suppliers = sorted(set(a["supplier"] for a in lines))
+    suppliers = sorted({a["supplier"] for a in lines})
     n = len(lines)
     cols = []
     loss = []
@@ -92,11 +102,11 @@ def allocate(lines, options, cfg):
     for x, (i, q) in zip(res.x, choices):
         if x > 0.5:
             quantities[i] = q
-    return quantities, dict(
-        status="Optimal on grid" if res.status == 0 else "Time limit • feasible",
-        gap=res.mip_gap,
-        objective=res.fun,
-    )
+    return quantities, {
+        "status": "Optimal on grid" if res.status == 0 else "Time limit • feasible",
+        "gap": res.mip_gap,
+        "objective": res.fun,
+    }
 
 
 def plan(data, run, cfg):
@@ -160,7 +170,7 @@ def plan(data, run, cfg):
             ),
         )
 
-        def loss(q):
+        def loss(q, net=net):
             return float(
                 (
                     np.maximum(0, -net - q) * cfg["penalty"]
@@ -196,7 +206,13 @@ def plan(data, run, cfg):
             if min(opts, key=lambda x: x[1])[0] > q
             else "Cost trade-off"
         )
-    return dict(date=iso(t), config=cfg, lines=lines, solver=solver, used=used)
+    return {
+        "date": iso(t),
+        "config": cfg,
+        "lines": lines,
+        "solver": solver,
+        "used": used,
+    }
 
 
 def optimize_line(stock, inbound, maximum, a, cfg, reference):
@@ -273,20 +289,20 @@ def replay(demand, delays, a, targets, cfg, t, optimize=None):
         and sales + lost == sum(demand),
         "Flow mismatch",
     )
-    return dict(
-        cost=holding + fees + lost * cfg["penalty"],
-        holding=holding,
-        fees=fees,
-        cash=cash,
-        lost=lost,
-        days=days,
-        service=1 - days / len(demand),
-        fill=sales / (sales + lost) if sales + lost else None,
-        average=sum(r[-1] for r in trace) / len(trace),
-        terminal=stock,
-        outstanding=sum(due.values()),
-        trace=trace,
-    )
+    return {
+        "cost": holding + fees + lost * cfg["penalty"],
+        "holding": holding,
+        "fees": fees,
+        "cash": cash,
+        "lost": lost,
+        "days": days,
+        "service": 1 - days / len(demand),
+        "fill": sales / (sales + lost) if sales + lost else None,
+        "average": sum(r[-1] for r in trace) / len(trace),
+        "terminal": stock,
+        "outstanding": sum(due.values()),
+        "trace": trace,
+    }
 
 
 def simulate(run, plan, key, stress):
@@ -355,11 +371,11 @@ def simulate(run, plan, key, stress):
             if k != "trace"
         }
         result.append(
-            dict(
-                policy=policy,
-                metrics=metrics,
-                delta=summary(costs - reference),
-                trace=rows[0]["trace"],
-            )
+            {
+                "policy": policy,
+                "metrics": metrics,
+                "delta": summary(costs - reference),
+                "trace": rows[0]["trace"],
+            }
         )
-    return dict(id=key, stress=stress, policies=result, draws=len(draws))
+    return {"id": key, "stress": stress, "policies": result, "draws": len(draws)}

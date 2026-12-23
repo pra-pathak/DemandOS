@@ -99,10 +99,19 @@ const guard =
       window.scrollTo(0, 0);
     }
   };
+let previewTimer,
+  reviewNote = "",
+  previewVersion = 0;
 async function load(id) {
+  obj = null;
+  reviewNote = "";
+  clearTimeout(previewTimer);
   const token = ++jobToken;
-  ws = await api("workspace");
+  const workspace = await api("workspace");
+  if (token !== jobToken) return;
+  ws = workspace;
   uid = id || ws.demo;
+  let ready;
   $("#top").innerHTML = "";
   $("article").innerHTML =
     "<h1>Preparing your forecast…</h1><p>Backtesting seven time windows and checking order constraints.</p><progress></progress>";
@@ -110,7 +119,7 @@ async function load(id) {
     const data = await api("runs/" + uid);
     if (token !== jobToken) return;
     if (data.state === "ready") {
-      obj = data;
+      ready = data;
       break;
     }
     if (data.state === "failed") {
@@ -123,7 +132,10 @@ async function load(id) {
     }
     await new Promise((r) => setTimeout(r, 750));
   }
-  ws = await api("workspace");
+  const latest = await api("workspace");
+  if (token !== jobToken) return;
+  ws = latest;
+  obj = ready;
   run = obj.run;
   p = obj.plan;
   lines = p.lines;
@@ -428,16 +440,88 @@ function policy() {
   return `<div class="fields">${field("budget", "Purchase budget · " + esc(obj.manifest.currency), c.budget / 100)}${field("space", "Intake volume", c.space / 1000)}${field("service", "Service target %", c.service * 100)}${field("maxUnits", "Maximum units per line", c.maxUnits)}${field("holding", "Holding / unit / day", c.holding / 100)}${field("penalty", "Shortage penalty / unit", c.penalty / 100)}${field("fee", "Order fee / line", c.fee / 100)}</div>`;
 }
 function config() {
-  const n = (id, m = 100) => Math.round(Number(val(id)) * m);
+  const n = (id, m = 100) => {
+    const value = val(id);
+    const scaled = Number(value) * m;
+    if (
+      !value ||
+      !Number.isFinite(scaled) ||
+      scaled < 0 ||
+      Math.abs(scaled - Math.round(scaled)) > 1e-5
+    )
+      throw Error(
+        "Check " +
+          id +
+          " for a missing value, negative number or excess decimal places.",
+      );
+    return Math.round(scaled);
+  };
   return {
     budget: n("budget"),
     space: n("space", 1000),
-    service: Number(val("service")) / 100,
+    service: n("service", 100) / 10000,
     maxUnits: n("maxUnits", 1),
     holding: n("holding"),
     penalty: n("penalty"),
     fee: n("fee"),
   };
+}
+function dirtyPolicy() {
+  return [...document.querySelectorAll(".fields input")].some(
+    (input) => !input.value || +input.value !== +input.defaultValue,
+  );
+}
+function updateDraft() {
+  const version = ++previewVersion;
+  clearTimeout(previewTimer);
+  const message = $("#policyWarning"),
+    save = $('[data-action="review"]'),
+    download = $("a[download]");
+  const changed = dirtyPolicy();
+  message.textContent = changed
+    ? "Recalculate the plan to apply changed constraints before saving or exporting."
+    : "";
+  if (download) download.hidden = changed;
+  if (!save) return;
+  const status = $("#draftStatus"),
+    total = $("#draftTotal");
+  const invalid = draft.some((q) => !Number.isSafeInteger(q) || q < 0);
+  save.disabled = true;
+  total.textContent = "—";
+  if (changed || invalid || !lines.some((a) => !a.blocked)) {
+    status.textContent =
+      message.textContent ||
+      (invalid
+        ? "Enter whole, nonnegative quantities."
+        : "All lines are on hold. Check inventory and sales coverage.");
+    return;
+  }
+  status.textContent = "Checking quantities…";
+  previewTimer = setTimeout(async () => {
+    try {
+      const { used, changes } = await api("runs/" + uid + "/review/preview", {
+        quantities: draft,
+      });
+      if (version !== previewVersion || !status.isConnected) return;
+      total.textContent = money(used.cash);
+      status.textContent =
+        "Feasible · " +
+        money(used.cash) +
+        " · " +
+        money(p.config.budget - used.cash) +
+        " remaining · " +
+        used.space / 1000 +
+        " / " +
+        p.config.space / 1000 +
+        " volume · " +
+        changes +
+        " overrides";
+      save.disabled = false;
+    } catch (e) {
+      if (version === previewVersion && status.isConnected)
+        status.textContent = e.message;
+    }
+  }, 180);
 }
 function replenish() {
   const rev = obj.review;
@@ -450,14 +534,16 @@ function replenish() {
         p.solver.status +
         " · Suggested totals include all locations.",
       rev
-        ? '<a class="button" href="/api/v1/runs/' +
+        ? '<a class="button" download href="/api/v1/runs/' +
             uid +
             '/export">Export draft CSV ↓</a>'
         : tag("Awaiting review", "warn"),
     ) +
     card(
       "Order constraints",
-      policy() + btn("Recalculate plan", "replan", "ghost"),
+      policy() +
+        btn("Recalculate plan", "replan", "ghost") +
+        '<p id="policyWarning" role="status"></p>',
     ) +
     tiles(
       [
@@ -477,7 +563,7 @@ function replenish() {
       ],
       [
         "Review total",
-        rev ? money(rev.used.cash) : "Pending",
+        rev ? money(rev.used.cash) : '<span id="draftTotal">—</span>',
         "Includes all locations",
       ],
     ) +
@@ -505,7 +591,7 @@ function replenish() {
     ) +
     card(
       "Planner decision",
-      `<p>¹ Seasonal point order before shared limits. Only supported lines will be exported. Saving freezes this review. No order is sent and stock remains unchanged.</p>${rev ? tag("Reviewed") + " " + esc(rev.reason) : field("note", "Reason required for any override", "", "text") + "<br>" + btn("Validate & save review", "review")}`,
+      `<p>¹ Seasonal point order before shared limits. Only supported lines will be exported. Saving freezes this review. No order is sent and stock remains unchanged.</p>${rev ? tag("Reviewed") + " " + esc(rev.reason) : '<p id="draftStatus" role="status"></p>' + field("note", "Reason required for any override", reviewNote, "text") + "<br>" + btn("Validate & save review", "review")}`,
     )
   );
 }
@@ -713,6 +799,7 @@ function render() {
     catalog,
     settings,
   ][pages.indexOf(page)]();
+  if (page === "Replenishment") updateDraft();
 }
 function evidence(i) {
   let a = lines[i],
@@ -778,6 +865,12 @@ async function upload(checksum = "") {
 document.addEventListener("input", (e) => {
   if (e.target.dataset.line != null)
     draft[e.target.dataset.line] = e.target.valueAsNumber;
+  if (e.target.id === "note") reviewNote = e.target.value;
+  if (
+    page === "Replenishment" &&
+    (e.target.dataset.line != null || e.target.closest(".fields"))
+  )
+    updateDraft();
 });
 document.addEventListener(
   "change",
@@ -899,10 +992,13 @@ document.addEventListener(
         scrollTo(0, 0);
       }
       if (action == "review") {
-        obj.review = await api("runs/" + uid + "/review", {
+        if (dirtyPolicy()) throw Error("Recalculate before saving.");
+        const current = obj;
+        current.review = await api("runs/" + uid + "/review", {
           quantities: draft,
           reason: val("note"),
         });
+        if (current !== obj) return;
         render();
         scrollTo(0, 0);
       }

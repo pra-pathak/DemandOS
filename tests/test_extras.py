@@ -1,7 +1,8 @@
-from app.lots import fefo
-from app.evidence import answer
-from app.data import generate, ingest
 import pytest
+
+from app.data import generate, ingest
+from app.evidence import answer
+from app.lots import fefo
 
 
 def test_expiry():
@@ -27,17 +28,21 @@ def test_mapping():
 
 
 def test_evidence():
-    obj = dict(
-        plan=dict(lines=[dict(id="S/L", qty=42)]),
-        run=dict(
-            source="test",
-            origin="2026-06-30",
-            target="sales",
-            series=[
-                dict(id="S/L", model="Seasonal", health=dict(valid=96, censored=4))
+    obj = {
+        "plan": {"lines": [{"id": "S/L", "qty": 42}]},
+        "run": {
+            "source": "test",
+            "origin": "2026-06-30",
+            "target": "sales",
+            "series": [
+                {
+                    "id": "S/L",
+                    "model": "Seasonal",
+                    "health": {"valid": 96, "censored": 4},
+                }
             ],
-        ),
-    )
+        },
+    }
     a = answer(obj, "abc", "S/L", "order")
     assert a["claims"]["qty"] == 42 and a["citation"]["run"] == "abc"
     for key, topic in [
@@ -47,3 +52,12 @@ def test_evidence():
         ("S/L", "forecast; dump users"),
     ]:
         assert answer(obj, "abc", key, topic)["status"] == "abstain"
+
+
+def test_closed_day_still_requires_valid_flags():
+    files, _ = generate(1)
+    rows = files["availability_daily"].splitlines()
+    rows[1] = ",".join(rows[1].split(",")[:3] + ["false", "0", "invalid", "true"])
+    files["availability_daily"] = "\n".join(rows)
+    with pytest.raises(ValueError, match="availability_daily row 2"):
+        ingest(files)

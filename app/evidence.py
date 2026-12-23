@@ -32,11 +32,14 @@ def answer(obj, uid, key, topic):
             },
         }
         if topic in evidence:
-            return dict(
-                status="answered",
-                claims=evidence[topic],
-                citation=dict(
-                    run=uid, key=key, source=obj["run"]["source"], topic=topic
-                ),
-            )
-    return dict(status="abstain", claims={})
+            return {
+                "status": "answered",
+                "claims": evidence[topic],
+                "citation": {
+                    "run": uid,
+                    "key": key,
+                    "source": obj["run"]["source"],
+                    "topic": topic,
+                },
+            }
+    return {"status": "abstain", "claims": {}}

@@ -60,11 +60,21 @@ const fs = require("node:fs");
     await page.getByText("Planner decision").waitFor();
     const input = page.locator("[data-line]").first();
     const qty = await input.inputValue();
+    const budget = await page.inputValue("#budget");
+    const save = page.locator('[data-action="review"]');
+    await page.fill("#budget", "0");
+    assert(await save.isDisabled());
+    await page
+      .getByText(/Recalculate the plan/)
+      .first()
+      .waitFor();
+    await page.fill("#budget", budget);
     await input.fill("1");
     await page.fill("#note", "case test");
-    await click("Validate & save review");
     await page.getByText(/Invalid pack/).waitFor();
+    assert(await save.isDisabled());
     await input.fill(qty);
+    await page.getByText(/remaining ·/).waitFor();
     await click("Validate & save review");
     const download = page.waitForEvent("download");
     await page.getByText(/Export draft CSV/).click();

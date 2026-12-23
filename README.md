@@ -30,7 +30,7 @@ The server creates its database and queues a small fictional grocery demo automa
 3. In **Imports**, choose all six CSVs from [examples](examples). These are synthetic stationery products. Provide a name and source such as “DemandOS synthetic generator”, check both boxes, preview, then confirm. A new version is created only after confirmation.
 4. Choose the snapshot, leave cutoff empty for its last sales day, review costs and train. Use 28 days for the first run. **Replenishment** shows shared budget and volume limits. Try a smaller budget and recalculate. An identical request retrieves the existing run.
 5. In **Simulator**, select a supported product and compare policies. Repeat with a multiplier of 1.2 and up to two days of additional delay. All five rules use the same simulated conditions within each comparison.
-6. Review the full order across locations. Any override needs a reason. Saving freezes this review. Export the draft CSV. To revise an already reviewed run, change the planning inputs and recalculate.
+6. Review the full order across locations. The live preview checks edited quantities and shows remaining cash and intake volume. Recalculate after changing constraints. Any override needs a reason. Saving freezes this review. Export the draft CSV. To revise an already reviewed run, change the planning inputs and recalculate.
 7. Use **Alerts** to record an investigation or compare a frozen run with a later upload of the same series. Use **Settings** to delete the private workspace.
 
 ## Run checks and reproduce results

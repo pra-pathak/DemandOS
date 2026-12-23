@@ -1,5 +1,6 @@
 import numpy as np
-from app.sequence import initialize, objective, H
+
+from app.sequence import H, initialize, objective
 
 
 def test_gru_mask_and_gradients():

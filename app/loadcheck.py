@@ -1,29 +1,31 @@
 """Single-client loopback measurements on disposable synthetic workspaces."""
 
-import tempfile
-from time import perf_counter, sleep
-from pathlib import Path
 import json
 import platform
+import tempfile
+from pathlib import Path
+from time import perf_counter, sleep
+
 import numpy as np
 from fastapi.testclient import TestClient
+
 from . import store
-from .main import app
 from .data import generate
+from .main import app
 
 
 def measure(client, size):
     prefix = "/api/v1/"
     files, _ = generate(size)
-    body = dict(
-        files=files,
-        name="Load fixture",
-        provider="DemandOS",
-        zone="Asia/Kolkata",
-        currency="INR",
-        authorized=True,
-        synthetic=True,
-    )
+    body = {
+        "files": files,
+        "name": "Load fixture",
+        "provider": "DemandOS",
+        "zone": "Asia/Kolkata",
+        "currency": "INR",
+        "authorized": True,
+        "synthetic": True,
+    }
     start = perf_counter()
     preview = (
         client.post(prefix + "imports/preview", json=body).raise_for_status().json()
@@ -53,13 +55,13 @@ def measure(client, size):
         s = perf_counter()
         client.get(url).raise_for_status()
         times.append(perf_counter() - s)
-    return dict(
-        rows=preview["counts"]["sales_daily"],
-        preview_commit_s=committed - start,
-        queued_to_read_s=ready - committed,
-        fit_s=result["run"]["seconds"],
-        warm_read_p95_ms=float(np.percentile(times, 95) * 1000),
-    )
+    return {
+        "rows": preview["counts"]["sales_daily"],
+        "preview_commit_s": committed - start,
+        "queued_to_read_s": ready - committed,
+        "fit_s": result["run"]["seconds"],
+        "warm_read_p95_ms": float(np.percentile(times, 95) * 1000),
+    }
 
 
 def main():
@@ -74,14 +76,14 @@ def main():
                 ]:
                     sleep(0.25)
                 results = [measure(client, n) for n in (1, 10, 100)]
-                doc = dict(
-                    system=platform.system(),
-                    cpu=platform.processor(),
-                    python=platform.python_version(),
-                    synthetic=True,
-                    reads=20,
-                    measurements=results,
-                )
+                doc = {
+                    "system": platform.system(),
+                    "cpu": platform.processor(),
+                    "python": platform.python_version(),
+                    "synthetic": True,
+                    "reads": 20,
+                    "measurements": results,
+                }
                 Path("docs/load.json").write_text(json.dumps(doc, indent=2))
                 print(results)
     finally:

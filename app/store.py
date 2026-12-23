@@ -1,14 +1,16 @@
 import json
-import sqlite3
 import os
+import secrets
+import sqlite3
+import threading
 import time
 import zlib
-import secrets
-import threading
 from contextlib import contextmanager
 from pathlib import Path
+
 from fastapi import HTTPException
-from .data import generate, ingest, day
+
+from .data import day, generate, ingest
 from .forecast import forecast
 from .inventory import plan
 
@@ -117,7 +119,7 @@ def calculate(owner, r):
     )
     p = plan(data, run, r["config"])
     public = {k: v for k, v in data.items() if k != "series"}
-    return dict(manifest=public, run=run, plan=p, dataset=r.get("dataset"))
+    return {"manifest": public, "run": run, "plan": p, "dataset": r.get("dataset")}
 
 
 def work(stop):
@@ -146,7 +148,8 @@ def work(stop):
                     "update jobs set state='ready' where id=? and owner=?", (uid, owner)
                 ).rowcount:
                     put(db, owner, "run", uid, result, uid)
-        except Exception as exc:
+        # Isolate the job boundary so one model failure cannot stop all later jobs.
+        except Exception as exc:  # noqa: BLE001
             with connection() as db:
                 db.execute(
                     "update jobs set state='failed',error=? where id=?",

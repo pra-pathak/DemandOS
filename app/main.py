@@ -3,28 +3,30 @@ import io
 import secrets
 import sqlite3
 import time
-from typing import Literal
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, APIRouter, Request, HTTPException, Response
+from typing import Literal
+
+import numpy as np
+from fastapi import APIRouter, FastAPI, HTTPException, Request, Response
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
-from fastapi.exceptions import RequestValidationError
-from starlette.middleware.trustedhost import TrustedHostMiddleware
 from pydantic import BaseModel, Field, StrictInt
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
 from . import store
+from .data import day, digest, headers, ingest, iso, profile, require
 from .evidence import answer
-from .data import ingest, require, digest, iso, day, profile, headers
-from .inventory import simulate, validate
 from .forecast import observed, score
+from .inventory import simulate, validate
 from .report import DEFAULT
-import numpy as np
 
 
 @asynccontextmanager
 async def lifespan(app):
     stop, thread = store.launch()
     app.state.demo = store.queue(
-        "demo", dict(demo=True, horizon=28, target="sales", config=DEFAULT)
+        "demo", {"demo": True, "horizon": 28, "target": "sales", "config": DEFAULT}
     )
     yield
     stop.set()
@@ -106,8 +108,11 @@ class Upload(BaseModel):
     checksum: str = ""
 
 
-class Review(BaseModel):
+class Draft(BaseModel):
     quantities: list[StrictInt]
+
+
+class Review(Draft):
     reason: str = Field(max_length=250)
 
 
@@ -137,12 +142,12 @@ def workspace(req: Request):
             "select id,state,error from jobs where owner=? order by created desc",
             (req.state.owner,),
         ).fetchall()
-    return dict(
-        demo=app.state.demo,
-        objects=[dict(r) for r in rows],
-        jobs=[dict(r) for r in jobs],
-        templates=headers,
-    )
+    return {
+        "demo": app.state.demo,
+        "objects": [dict(r) for r in rows],
+        "jobs": [dict(r) for r in jobs],
+        "templates": headers,
+    }
 
 
 @api.post("/imports/{mode}")
@@ -153,18 +158,16 @@ def upload(mode: Literal["preview", "confirm"], r: Upload, req: Request):
     )
     try:
         data = ingest(r.files, r.zone, r.mapping)
-    except ValueError:
-        raise
-    except Exception:
+    except (csv.Error, KeyError, OSError):
         raise ValueError("Invalid CSV or timezone") from None
     h = digest(r.model_dump(exclude={"checksum"}))
     if mode == "preview":
-        return dict(
-            checksum=h,
-            counts=data["counts"],
-            end=iso(data["end"]),
-            preview=[profile(a, data["end"]) for a in data["series"][:4]],
-        )
+        return {
+            "checksum": h,
+            "counts": data["counts"],
+            "end": iso(data["end"]),
+            "preview": [profile(a, data["end"]) for a in data["series"][:4]],
+        }
     require(h == r.checksum, "Preview changed files again")
     data.update(
         name=r.name,
@@ -184,7 +187,7 @@ def upload(mode: Literal["preview", "confirm"], r: Upload, req: Request):
                 "select id from objects where owner=? and kind='dataset' and label=?",
                 (req.state.owner, label),
             ).fetchone()[0]
-    return dict(dataset=uid)
+    return {"dataset": uid}
 
 
 @api.post("/runs", status_code=202)
@@ -199,7 +202,7 @@ def build(r: Build, req: Request):
             )
     elif r.origin:
         require("2025-01-01" <= r.origin <= "2026-06-30", "Cutoff outside demo")
-    return dict(id=store.queue(owner, dict(**r.model_dump(), demo=not r.dataset)))
+    return {"id": store.queue(owner, dict(**r.model_dump(), demo=not r.dataset))}
 
 
 def scope(req, uid):
@@ -263,17 +266,28 @@ def saved(sid: str, req: Request):
     return store.get(req.state.owner, "simulation", sid)
 
 
-@api.post("/runs/{uid}/review")
-def review(uid: str, r: Review, req: Request):
-    obj = result(req, uid)
+def check_draft(obj, quantities):
     p = obj["plan"]
     lines = p["lines"]
     require(any(not a["blocked"] for a in lines), "No supported lines")
-    if r.quantities != [a["qty"] for a in lines]:
+    used = validate(lines, quantities, p["config"])
+    changes = sum(q != line["qty"] for line, q in zip(lines, quantities))
+    return {"used": used, "changes": changes}
+
+
+@api.post("/runs/{uid}/review/preview")
+def preview_review(uid: str, r: Draft, req: Request):
+    return check_draft(result(req, uid), r.quantities)
+
+
+@api.post("/runs/{uid}/review")
+def review(uid: str, r: Review, req: Request):
+    obj = result(req, uid)
+    checked = check_draft(obj, r.quantities)
+    if checked["changes"]:
         require(r.reason.strip(), "Overrides need a reason")
-    used = validate(lines, r.quantities, p["config"])
     record = dict(
-        **r.model_dump(), used=used, at=time.time(), source=obj["run"]["source"]
+        **r.model_dump(), **checked, at=time.time(), source=obj["run"]["source"]
     )
     with store.connection() as db:
         db.execute("begin immediate")
@@ -304,7 +318,30 @@ def export(uid: str, req: Request):
     buf = io.StringIO()
     w = csv.writer(buf)
     w.writerow(
-        "status source run hash date target sku_location supplier unit lead pack moq proposed reviewed currency unit_minor total_minor rationale note service budget_minor intake_milli".split()
+        [
+            "status",
+            "source",
+            "run",
+            "hash",
+            "date",
+            "target",
+            "sku_location",
+            "supplier",
+            "unit",
+            "lead",
+            "pack",
+            "moq",
+            "proposed",
+            "reviewed",
+            "currency",
+            "unit_minor",
+            "total_minor",
+            "rationale",
+            "note",
+            "service",
+            "budget_minor",
+            "intake_milli",
+        ]
     )
     for a, q in zip(p["lines"], rev["quantities"]):
         if a["blocked"]:

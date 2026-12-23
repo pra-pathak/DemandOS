@@ -1,13 +1,14 @@
 import csv
-import io
 import hashlib
+import io
 import json
 from datetime import date, datetime
 from decimal import Decimal
 from zoneinfo import ZoneInfo
+
 import numpy as np
 
-DAYS = "Mon Tue Wed Thu Fri Sat Sun".split()
+DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
 
 def day(s):
@@ -106,23 +107,25 @@ def ingest(files, zone="Asia/Kolkata", mapping=None):
                         and r["supplier_id"]
                         and units.setdefault(sku, r["unit"]) == r["unit"]
                     )
-                    items[k] = dict(
-                        id=k,
-                        name=r["sku_name"],
-                        category=r["category"],
-                        unit=r["unit"],
-                        supplier=r["supplier_id"],
-                        pack=pack,
-                        moq=number(r["moq_units"]),
-                        cost=number(r["unit_cost"], 100) if r["unit_cost"] else None,
-                        price=number(r["unit_price"], 100) if r["unit_price"] else None,
-                        volume=vol,
-                        start=day(r["active_from"]),
-                        life=number(r["shelf_life_days"] or "0"),
-                        sales={},
-                        avail={},
-                        po=[],
-                    )
+                    items[k] = {
+                        "id": k,
+                        "name": r["sku_name"],
+                        "category": r["category"],
+                        "unit": r["unit"],
+                        "supplier": r["supplier_id"],
+                        "pack": pack,
+                        "moq": number(r["moq_units"]),
+                        "cost": number(r["unit_cost"], 100) if r["unit_cost"] else None,
+                        "price": number(r["unit_price"], 100)
+                        if r["unit_price"]
+                        else None,
+                        "volume": vol,
+                        "start": day(r["active_from"]),
+                        "life": number(r["shelf_life_days"] or "0"),
+                        "sales": {},
+                        "avail": {},
+                        "po": [],
+                    }
                     continue
                 a = items[k]
                 require(r.get("supplier_id", a["supplier"]) == a["supplier"])
@@ -142,13 +145,16 @@ def ingest(files, zone="Asia/Kolkata", mapping=None):
                     else:
                         f = Decimal(r["availability_fraction"])
                         require(0 <= f <= 1)
+                        complete = yes(r["coverage_complete"])
+                        opened = yes(r["store_open"])
+                        stockout = yes(r["stockout_flag"])
                         a["avail"][d] = (
                             "unknown"
-                            if not yes(r["coverage_complete"])
+                            if not complete
                             else "closed"
-                            if not yes(r["store_open"])
+                            if not opened
                             else "censored"
-                            if yes(r["stockout_flag"]) or f < 1
+                            if stockout or f < 1
                             else "open"
                         )
                 elif name == "inventory_snapshot":
@@ -196,7 +202,7 @@ def ingest(files, zone="Asia/Kolkata", mapping=None):
                     )
                     if r["status"] != "cancelled" and q > u:
                         a["po"].append([o.isoformat(), e.toordinal(), q - u])
-            except Exception as ex:
+            except (ValueError, ArithmeticError, KeyError, TypeError) as ex:
                 raise ValueError(
                     f"{name} row {n}: "
                     + (
@@ -222,26 +228,26 @@ def ingest(files, zone="Asia/Kolkata", mapping=None):
             for d, v in sorted(a.pop("sales").items())
         ]
         a.pop("avail")
-    return dict(
-        series=list(items.values()),
-        counts=counts,
-        end=end,
-        hash=digest(files) if not mapping else digest([files, mapping]),
-        zone=zone,
-    )
+    return {
+        "series": list(items.values()),
+        "counts": counts,
+        "end": end,
+        "hash": digest(files) if not mapping else digest([files, mapping]),
+        "zone": zone,
+    }
 
 
 def profile(a, end):
     rows = [r for r in a["rows"] if r[0] <= end and r[2] <= end]
-    return dict(
-        valid=sum(r[-1] != "unknown" for r in rows),
-        missing=max(0, end - a["start"] + 1 - len(rows)),
-        zeros=sum(r[1] == 0 and r[-1] == "open" for r in rows),
-        censored=sum(r[-1] == "censored" for r in rows),
-        unknown=sum(r[-1] == "unknown" for r in rows),
-        late=sum(r[2] > r[0] for r in rows),
-        returns=sum(r[3] for r in rows),
-    )
+    return {
+        "valid": sum(r[-1] != "unknown" for r in rows),
+        "missing": max(0, end - a["start"] + 1 - len(rows)),
+        "zeros": sum(r[1] == 0 and r[-1] == "open" for r in rows),
+        "censored": sum(r[-1] == "censored" for r in rows),
+        "unknown": sum(r[-1] == "unknown" for r in rows),
+        "late": sum(r[2] > r[0] for r in rows),
+        "returns": sum(r[3] for r in rows),
+    }
 
 
 def generate(size=80, seed=42, vertical="grocery"):
