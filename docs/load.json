@@ -1,0 +1,30 @@
+{
+  "system": "Windows",
+  "cpu": "AMD64 Family 25 Model 116 Stepping 1, AuthenticAMD",
+  "python": "3.11.16",
+  "synthetic": true,
+  "reads": 20,
+  "measurements": [
+    {
+      "rows": 1073,
+      "preview_commit_s": 0.05208979999952135,
+      "queued_to_read_s": 0.5424375000002328,
+      "fit_s": 0.343,
+      "warm_read_p95_ms": 13.727780000044733
+    },
+    {
+      "rows": 10794,
+      "preview_commit_s": 0.46096050000051036,
+      "queued_to_read_s": 1.9612600999989809,
+      "fit_s": 1.629,
+      "warm_read_p95_ms": 43.68678500013632
+    },
+    {
+      "rows": 105828,
+      "preview_commit_s": 4.373975399999836,
+      "queued_to_read_s": 15.617772800000239,
+      "fit_s": 13.699,
+      "warm_read_p95_ms": 336.8572950000271
+    }
+  ]
+}

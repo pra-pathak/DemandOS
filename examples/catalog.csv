@@ -1,0 +1,5 @@
+sku_id,sku_name,category,location_id,supplier_id,unit,pack_size,moq_units,unit_cost,unit_price,storage_volume,shelf_life_days,active_from
+S001,Notebook 1,Stationery,North,V1,each,6,12,20,35,1,,2025-01-01
+S001,Notebook 1,Stationery,South,V1,each,6,12,20,35,1,,2025-01-01
+S002,Notebook 2,Stationery,North,V2,each,12,24,21,36,1,,2025-01-01
+S002,Notebook 2,Stationery,South,V2,each,12,24,21,36,1,,2025-01-01

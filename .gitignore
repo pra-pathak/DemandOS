@@ -1,0 +1,15 @@
+.venv/
+.env*
+!.env.example
+__pycache__/
+.*_cache/
+state/
+private/
+*.db*
+*.sqlite*
+*.log
+node_modules/
+test-results/
+*.webm
+
+!docs/tour.webm

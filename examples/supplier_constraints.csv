@@ -1,0 +1,5 @@
+supplier_id,sku_id,location_id,lead_days,pack_size,moq_units,allowed_order_days,capacity_units,recorded_at
+V1,S001,North,2,6,12,Mon|Tue|Wed|Thu|Fri|Sat|Sun,600,2025-01-01T01:00Z
+V1,S001,South,2,6,12,Mon|Tue|Wed|Thu|Fri|Sat|Sun,600,2025-01-01T01:00Z
+V2,S002,North,3,12,24,Mon|Tue|Wed|Thu|Fri|Sat|Sun,600,2025-01-01T01:00Z
+V2,S002,South,3,12,24,Mon|Tue|Wed|Thu|Fri|Sat|Sun,600,2025-01-01T01:00Z

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>DemandOS · Planning workspace</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script defer src="/ui.js"></script>
+  </head>
+  <body>
+    <aside>
+      <header>
+        <svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+          <path d="M3 8 16 1 29 8 16 15Z" fill="#a5ead1" />
+          <path
+            d="M3 13 16 20 29 13M3 21 16 28 29 21"
+            stroke="#59c699"
+            stroke-width="4"
+          /></svg
+        >DemandOS
+      </header>
+      <nav></nav>
+      <footer>LOCAL WORKSPACE<br /><span>Draft orders only</span></footer>
+    </aside>
+    <main>
+      <div id="top"></div>
+      <div id="notice" role="status"></div>
+      <article aria-live="polite">
+        <h1>Preparing the grocery demo…</h1>
+        <p>Building forecasts and validating supplier constraints locally.</p>
+      </article>
+    </main>
+    <dialog>
+      <form method="dialog"><button class="ghost">Close ×</button></form>
+      <section id="detail"></section>
+    </dialog>
+  </body>
+</html>

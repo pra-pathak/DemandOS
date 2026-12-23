@@ -1,0 +1,8 @@
+[project]
+name="demandos"
+version="1.0.0"
+requires-python=">=3.11,<3.15"
+dependencies=["fastapi","uvicorn","numpy","scipy","lightgbm","tzdata","httpx","pytest"]
+
+[dependency-groups]
+dev=["ruff"]

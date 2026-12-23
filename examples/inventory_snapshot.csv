@@ -1,0 +1,5 @@
+snapshot_at,sku_id,location_id,on_hand_units,committed_units,damaged_units
+2026-07-01T03:00Z,S001,North,5,1,0
+2026-07-01T03:00Z,S001,South,18,1,0
+2026-07-01T03:00Z,S002,North,3,1,0
+2026-07-01T03:00Z,S002,South,26,1,0

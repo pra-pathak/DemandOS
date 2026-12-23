@@ -1,0 +1,24 @@
+name: checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: uv sync --locked
+      - run: uv run ruff check app tests && uv run python -m pytest -q
+      - run: npm ci && npx playwright install --with-deps chromium
+      - name: Browser workflow
+        run: |
+          uv run python -m uvicorn app.main:app --port 8061 --no-access-log &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl --fail --retry 15 --retry-delay 2 --retry-connrefused http://127.0.0.1:8061/api/v1/health/ready
+          npm test
+      - run: docker compose config -q

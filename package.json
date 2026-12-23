@@ -1,0 +1,1 @@
+{"private":true,"scripts":{"test":"node tests/browser.cjs","format":"prettier --write web tests/browser.cjs"},"devDependencies":{"playwright":"1.66.1","prettier":"3.10.3"}}

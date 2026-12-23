@@ -1,0 +1,10 @@
+services:
+  demandos:
+    build: .
+    ports:
+      - "127.0.0.1:${DEMANDOS_PORT:-8061}:8061"
+    volumes:
+      - demandos_state:/data
+    stop_grace_period: 30s
+volumes:
+  demandos_state:

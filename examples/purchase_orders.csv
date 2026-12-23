@@ -1,0 +1,3 @@
+po_id,sku_id,location_id,supplier_id,ordered_at,expected_receipt_at,ordered_units,received_units,status
+0,S001,North,V1,2026-06-30T01:00Z,2026-07-02T01:00Z,18,0,open
+0,S002,North,V2,2026-06-29T01:00Z,2026-07-02T01:00Z,24,0,open
